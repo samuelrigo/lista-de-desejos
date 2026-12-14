@@ -1,13 +1,16 @@
 {
   "name": "lista-de-desejos",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.9"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.49.4"
   }
 }

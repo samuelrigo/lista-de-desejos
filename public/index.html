@@ -131,7 +131,7 @@ dialog h2{font-size:28px}
         <h1>Nossa lista de desejos</h1>
         <p>Coloque o link, a gente vê o que o outro quer. Reservas ficam em segredo.</p>
       </div>
-      <div class="me"><span id="meLabel">Quem é você?</span><button id="switchMe" type="button">Trocar</button></div>
+      <div class="me" id="meBox" hidden><span id="meLabel"></span><button id="logoutBtn" type="button">Sair</button></div>
     </div>
     <nav class="tabs" id="tabs" role="tablist"></nav>
   </div>
@@ -195,14 +195,34 @@ dialog h2{font-size:28px}
   <div class="grid" id="grid"></div>
 </main>
 
-<dialog id="whoDlg">
-  <form method="dialog" id="whoForm">
-    <h2>Quem está usando?</h2>
-    <div class="people" id="peopleList"></div>
-    <label>Ou digite seu nome
-      <input class="field" id="newName" maxlength="40" placeholder="Seu nome" autocomplete="given-name">
+<dialog id="authDlg">
+  <form id="authForm">
+    <h2 id="authTitle">Entrar</h2>
+    <label id="nameRow" hidden>Seu nome
+      <input class="field" id="aName" maxlength="40" autocomplete="given-name" placeholder="Como vai aparecer na lista">
     </label>
-    <div class="dlg-acts"><button class="btn" type="submit">Entrar</button></div>
+    <label>E-mail
+      <input class="field" id="aEmail" type="email" autocomplete="email" required>
+    </label>
+    <label>Senha
+      <input class="field" id="aPass" type="password" autocomplete="current-password" minlength="6" required>
+    </label>
+    <p class="hint" id="authMsg" role="alert"></p>
+    <div class="dlg-acts" style="justify-content:space-between;align-items:center">
+      <button class="btn ghost" id="authToggle" type="button">Criar conta</button>
+      <button class="btn" id="authSubmit" type="submit">Entrar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="nameDlg">
+  <form id="nameForm">
+    <h2>Como te chamamos?</h2>
+    <label>Seu nome
+      <input class="field" id="newName" maxlength="40" placeholder="Seu nome" autocomplete="given-name" required>
+    </label>
+    <p class="hint" id="nameMsg" role="alert"></p>
+    <div class="dlg-acts"><button class="btn" type="submit">Continuar</button></div>
   </form>
 </dialog>
 
@@ -232,10 +252,12 @@ dialog h2{font-size:28px}
 
 <div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastUndo" type="button">Desfazer</button></div>
 
-<script>
-{
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+
 const RECEIVED = '__received';
 const PRIO = {3: 'Quero muito', 2: 'Seria legal', 1: 'Se sobrar'};
+const REFRESH_MS = 15000;
 const brl = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -248,57 +270,68 @@ const store = {
 };
 
 const state = {
-  me: store.get('wish.me') || '',
+  me: null,
   tab: store.get('wish.tab') || '',
   people: [],
   items: [],
   query: '',
   sort: store.get('wish.sort') || 'prio',
   editing: null,
-  undo: null
+  undo: null,
+  signup: false
 };
 
+let sb = null;
+
+async function token() {
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token || '';
+}
+
 async function api(path, opts = {}) {
-  const sep = path.includes('?') ? '&' : '?';
-  const res = await fetch(`/api/${path}${sep}me=${encodeURIComponent(state.me)}`, {
+  const headers = {};
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  if (sb) headers.Authorization = `Bearer ${await token()}`;
+  const res = await fetch(`/api/${path}`, {
     method: opts.method || 'GET',
-    headers: opts.body ? {'Content-Type': 'application/json'} : {},
+    headers,
     body: opts.body ? JSON.stringify(opts.body) : undefined
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Algo deu errado');
+  if (res.status === 401) { showAuth('Sua sessão acabou. Entre de novo.'); }
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Algo deu errado'), {status: res.status});
   return data;
 }
 
+const nameOf = id => state.people.find(p => p.id === id)?.name || 'Alguém';
+
 async function load() {
+  if (!state.me?.name) return;
   try {
     const [people, items] = await Promise.all([api('people'), api('items')]);
     state.people = people;
     state.items = items;
-    if (state.me && !people.includes(state.me)) state.me = '';
-    if (!state.me) openWho();
     render();
   } catch (e) {
-    $('listTitle').textContent = 'Não consegui falar com o servidor';
-    $('summary').textContent = e.message;
+    if (e.status !== 401) showToast(e.message);
   }
 }
 
 function tabsList() {
-  const others = state.people.filter(p => p !== state.me);
-  const mine = state.me ? [state.me] : [];
-  return [...mine, ...others, RECEIVED];
+  if (!state.me) return [RECEIVED];
+  const others = state.people.filter(p => p.id !== state.me.id).map(p => p.id);
+  return [state.me.id, ...others, RECEIVED];
 }
 
 function currentTab() {
   const tabs = tabsList();
-  if (!tabs.includes(state.tab)) state.tab = tabs[0] || RECEIVED;
+  if (!tabs.includes(state.tab)) state.tab = tabs[0];
   return state.tab;
 }
 
 function tabLabel(t) {
   if (t === RECEIVED) return 'Já ganhos';
-  return t === state.me ? 'Minha lista' : `Lista de ${t}`;
+  return t === state.me?.id ? 'Minha lista' : `Lista de ${nameOf(t)}`;
 }
 
 function visibleItems(tab) {
@@ -327,12 +360,13 @@ function renderTabs(tab) {
 }
 
 function cardActions(i) {
-  const isMine = i.owner === state.me;
+  const me = state.me.id;
+  const isMine = i.owner === me;
   if (isMine && i.received) return `<button type="button" data-act="unreceive">Ainda não ganhei</button><button type="button" class="del" data-act="delete">Excluir</button>`;
   if (isMine) return `<button type="button" data-act="edit">Editar</button><button type="button" data-act="receive">Ganhei!</button><button type="button" class="del" data-act="delete">Excluir</button>`;
-  if (i.received) return `<span class="taken">${esc(i.owner)} já ganhou</span>`;
-  if (i.reservedBy === state.me) return `<button type="button" class="mine" data-act="unreserve">Você vai dar · desistir</button>`;
-  if (i.reservedBy) return `<span class="taken">Reservado por ${esc(i.reservedBy)}</span>`;
+  if (i.received) return `<span class="taken">${esc(nameOf(i.owner))} já ganhou</span>`;
+  if (i.reservedBy === me) return `<button type="button" class="mine" data-act="unreserve">Você vai dar · desistir</button>`;
+  if (i.reservedBy) return `<span class="taken">Reservado por ${esc(nameOf(i.reservedBy))}</span>`;
   return `<button type="button" class="main" data-act="reserve">Vou dar este</button>`;
 }
 
@@ -341,8 +375,8 @@ function card(i, tab) {
   const img = safeUrl(i.image);
   const initial = esc((i.title || '?').trim().charAt(0).toUpperCase());
   const tag = tab === RECEIVED
-    ? `<span class="tag got">${esc(i.owner)} ganhou</span>`
-    : (i.owner !== state.me && i.reservedBy ? `<span class="tag">Reservado</span>` : '');
+    ? `<span class="tag got">${esc(nameOf(i.owner))} ganhou</span>`
+    : (i.owner !== state.me.id && i.reservedBy ? `<span class="tag">Reservado</span>` : '');
   const dots = [1, 2, 3].map(n => `<i class="${n <= i.priority ? 'on' : ''}"></i>`).join('');
   return `<article class="card" data-id="${esc(i.id)}">
     <div class="pic">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span class="ph"${img ? ' hidden' : ''}>${initial}</span>${tag}</div>
@@ -357,10 +391,12 @@ function card(i, tab) {
 }
 
 function render() {
+  if (!state.me?.name) return;
   const tab = currentTab();
   renderTabs(tab);
-  $('meLabel').textContent = state.me ? `Você: ${state.me}` : 'Quem é você?';
-  const mineTab = tab === state.me;
+  $('meBox').hidden = false;
+  $('meLabel').textContent = `Você: ${state.me.name}`;
+  const mineTab = tab === state.me.id;
   $('addForm').hidden = !mineTab;
   $('listTitle').textContent = tabLabel(tab);
   $('sort').value = state.sort;
@@ -379,27 +415,67 @@ function render() {
         ? ['Nenhum presente ganho ainda', 'Quando alguém marcar "Ganhei!", aparece aqui.']
         : mineTab
           ? ['Sua lista está vazia', 'Cole o link de algo que você quer ganhar no formulário acima.']
-          : [`${tab} ainda não adicionou nada`, 'Volte mais tarde ou dê uma indireta.'];
+          : [`${nameOf(tab)} ainda não adicionou nada`, 'Volte mais tarde ou dê uma indireta.'];
     $('grid').innerHTML = `<div class="empty" style="grid-column:1/-1"><h3>${esc(msg[0])}</h3>${esc(msg[1])}</div>`;
     return;
   }
   $('grid').innerHTML = list.map(i => card(i, tab)).join('');
 }
 
-function openWho() {
-  $('peopleList').innerHTML = state.people.map(p => `<button type="button" data-person="${esc(p)}">${esc(p)}</button>`).join('');
-  $('newName').value = '';
-  if (!$('whoDlg').open) $('whoDlg').showModal();
+function clearScreen(title) {
+  $('meBox').hidden = true;
+  $('addForm').hidden = true;
+  $('tabs').innerHTML = '';
+  $('grid').innerHTML = '';
+  $('summary').textContent = '';
+  $('listTitle').textContent = title;
 }
 
-async function choosePerson(name) {
-  const res = await api('people', {method: 'POST', body: {name}});
-  state.me = res.name;
-  state.tab = res.name;
-  store.set('wish.me', state.me);
-  store.set('wish.tab', state.tab);
-  $('whoDlg').close();
-  await load();
+function setAuthMode(signup) {
+  state.signup = signup;
+  $('authTitle').textContent = signup ? 'Criar conta' : 'Entrar';
+  $('authSubmit').textContent = signup ? 'Criar conta' : 'Entrar';
+  $('authToggle').textContent = signup ? 'Já tenho conta' : 'Criar conta';
+  $('nameRow').hidden = !signup;
+  $('aName').required = signup;
+  $('aPass').autocomplete = signup ? 'new-password' : 'current-password';
+}
+
+function showAuth(msg = '') {
+  state.me = null;
+  clearScreen('Entre para ver a lista');
+  $('authMsg').textContent = msg;
+  if (!$('authDlg').open) $('authDlg').showModal();
+}
+
+async function afterLogin() {
+  try {
+    const me = await api('me');
+    if (!me.name) {
+      const { data } = await sb.auth.getUser();
+      const suggested = (data.user?.user_metadata?.name || '').trim();
+      if (suggested) {
+        state.me = await api('me', {method: 'POST', body: {name: suggested}});
+      } else {
+        state.me = me;
+        $('newName').value = '';
+        $('nameDlg').showModal();
+        return;
+      }
+    } else {
+      state.me = me;
+    }
+    if ($('authDlg').open) $('authDlg').close();
+    if (!state.tab) state.tab = state.me.id;
+    await load();
+  } catch (e) {
+    if (e.status === 403) {
+      await sb.auth.signOut();
+      showAuth(e.message);
+    } else if (e.status !== 401) {
+      showToast(e.message);
+    }
+  }
 }
 
 function showToast(msg, undo) {
@@ -412,7 +488,7 @@ function showToast(msg, undo) {
 }
 
 async function run(fn) {
-  try { await fn(); } catch (e) { showToast(e.message); }
+  try { await fn(); await load(); } catch (e) { if (e.status !== 401) showToast(e.message); }
 }
 
 async function fillFromLink() {
@@ -429,9 +505,7 @@ async function fillFromLink() {
     $('preview').hidden = !p.image && !p.title;
     $('pImg').hidden = !p.image;
     if (p.image) $('pImg').src = p.image;
-    $('pText').textContent = p.title || p.image
-      ? 'Achei estes dados. Confira e ajuste se precisar.'
-      : '';
+    $('pText').textContent = p.title || p.image ? 'Achei estes dados. Confira e ajuste se precisar.' : '';
     $('addHint').textContent = !p.title && !p.image
       ? 'Essa loja não deixou ler os dados. Preencha o nome e o preço na mão.'
       : p.price == null
@@ -465,13 +539,19 @@ function openEdit(item) {
 
 const actions = {
   edit: item => openEdit(item),
-  receive: item => run(async () => { await api(`items/${item.id}`, {method: 'PATCH', body: {received: true}}); showToast('Oba! Movido pra "Já ganhos".', () => api(`items/${item.id}`, {method: 'PATCH', body: {received: false}})); }),
+  receive: item => run(async () => {
+    await api(`items/${item.id}`, {method: 'PATCH', body: {received: true}});
+    showToast('Oba! Movido pra "Já ganhos".', () => api(`items/${item.id}`, {method: 'PATCH', body: {received: false}}));
+  }),
   unreceive: item => run(() => api(`items/${item.id}`, {method: 'PATCH', body: {received: false}})),
   delete: item => run(async () => {
-    const removed = await api(`items/${item.id}`, {method: 'DELETE'});
-    showToast(`"${item.title}" excluído.`, () => api('restore', {method: 'POST', body: removed}));
+    await api(`items/${item.id}`, {method: 'DELETE'});
+    showToast(`"${item.title}" excluído.`, () => api(`items/${item.id}/restore`, {method: 'POST'}));
   }),
-  reserve: item => run(async () => { await api(`items/${item.id}/reserve`, {method: 'POST'}); showToast(`Reservado. ${item.owner} não vai ver.`); }),
+  reserve: item => run(async () => {
+    await api(`items/${item.id}/reserve`, {method: 'POST'});
+    showToast(`Reservado. ${nameOf(item.owner)} não vai ver.`);
+  }),
   unreserve: item => run(() => api(`items/${item.id}/reserve`, {method: 'DELETE'}))
 };
 
@@ -492,36 +572,82 @@ $('grid').addEventListener('click', e => {
 
 $('grid').addEventListener('error', e => {
   if (e.target.tagName !== 'IMG') return;
-  e.target.remove();
   const ph = e.target.parentElement?.querySelector('.ph');
+  e.target.remove();
   if (ph) ph.hidden = false;
 }, true);
 
 $('search').addEventListener('input', e => { state.query = e.target.value; render(); });
 $('sort').addEventListener('change', e => { state.sort = e.target.value; store.set('wish.sort', state.sort); render(); });
-$('switchMe').addEventListener('click', openWho);
 $('fetchBtn').addEventListener('click', fillFromLink);
 $('clearBtn').addEventListener('click', () => { resetAdd(); $('fUrl').focus(); });
 $('fUrl').addEventListener('paste', () => setTimeout(fillFromLink, 0));
 
-$('peopleList').addEventListener('click', e => {
-  const b = e.target.closest('[data-person]');
-  if (b) run(() => choosePerson(b.dataset.person));
+$('logoutBtn').addEventListener('click', async () => {
+  await sb.auth.signOut();
+  store.set('wish.tab', '');
+  state.tab = '';
+  showAuth();
 });
 
-$('whoForm').addEventListener('submit', e => {
+$('authToggle').addEventListener('click', () => { setAuthMode(!state.signup); $('authMsg').textContent = ''; });
+$('authDlg').addEventListener('cancel', e => e.preventDefault());
+$('nameDlg').addEventListener('cancel', e => e.preventDefault());
+
+$('authForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('aEmail').value.trim();
+  const password = $('aPass').value;
+  const btn = $('authSubmit');
+  btn.disabled = true;
+  $('authMsg').textContent = '';
+  try {
+    if (state.signup) {
+      const name = $('aName').value.trim();
+      const { data, error } = await sb.auth.signUp({email, password, options: {data: {name}, emailRedirectTo: location.origin}});
+      if (error) throw error;
+      if (!data.session) {
+        $('authMsg').textContent = 'Conta criada. Abra o e-mail de confirmação e depois entre aqui.';
+        setAuthMode(false);
+        return;
+      }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({email, password});
+      if (error) throw error;
+    }
+    $('aPass').value = '';
+    await afterLogin();
+  } catch (err) {
+    const msg = String(err.message || '');
+    $('authMsg').textContent = /invalid login/i.test(msg)
+      ? 'E-mail ou senha errados.'
+      : /not confirmed/i.test(msg)
+        ? 'Confirme seu e-mail antes de entrar.'
+        : /already registered/i.test(msg)
+          ? 'Esse e-mail já tem conta. Use Entrar.'
+          : msg || 'Não deu certo. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('nameForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('newName').value.trim();
-  if (!name) { $('newName').focus(); return; }
-  run(() => choosePerson(name));
+  if (!name) return;
+  try {
+    state.me = await api('me', {method: 'POST', body: {name}});
+    $('nameDlg').close();
+    state.tab = state.me.id;
+    await load();
+  } catch (err) {
+    $('nameMsg').textContent = err.message;
+  }
 });
-
-$('whoDlg').addEventListener('cancel', e => { if (!state.me) e.preventDefault(); });
 
 $('addForm').addEventListener('submit', e => {
   e.preventDefault();
   const body = {
-    owner: state.me,
     url: $('fUrl').value.trim(),
     title: $('fTitle').value.trim(),
     price: $('fPrice').value.trim(),
@@ -555,11 +681,29 @@ $('toastUndo').addEventListener('click', () => {
   if (undo) run(undo);
 });
 
-const events = new EventSource('/api/events');
-events.onmessage = () => load();
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
 
-load();
+async function start() {
+  try {
+    const cfg = await api('config');
+    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+      clearScreen('Falta configurar o Supabase');
+      $('summary').textContent = 'Defina SUPABASE_URL e SUPABASE_ANON_KEY no servidor.';
+      return;
+    }
+    sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    const { data } = await sb.auth.getSession();
+    if (data.session) await afterLogin();
+    else showAuth();
+  } catch (e) {
+    clearScreen('Não consegui falar com o servidor');
+    $('summary').textContent = e.message;
+  }
 }
+
+setAuthMode(false);
+start();
 </script>
 </body>
 </html>

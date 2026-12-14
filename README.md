@@ -1,21 +1,49 @@
 # Lista de desejos
 
-Site simples pra um casal juntar links de presentes que quer ganhar.
+Site para um casal juntar links de presentes que quer ganhar. Cada um entra com o próprio login, cola links na sua lista e reserva em segredo o que vai dar pro outro.
 
-## Rodar
-
-```bash
-npm start
-```
-
-Abre em http://localhost:3000. Na mesma rede Wi-Fi, a outra pessoa acessa pelo IP da máquina (ex.: http://192.168.10.51:3000).
-
-Sem dependências: só Node 20+. Dados ficam em `data/db.json`.
+Roda na Vercel (página + API) com Supabase (login e banco Postgres).
 
 ## Como funciona
 
-- Cada pessoa escolhe o nome na primeira visita (fica salvo no navegador).
-- "Minha lista": cola o link, clica em Buscar dados (tenta puxar nome, foto e preço da loja), ajusta e adiciona.
-- Na lista do outro: "Vou dar este" reserva o presente. O dono da lista não vê a reserva.
-- "Ganhei!" move o item pra aba "Já ganhos".
-- Atualiza sozinho quando o outro mexe (Server-Sent Events).
+- Login com e-mail e senha (Supabase Auth). Só os e-mails em `ALLOWED_EMAILS` acessam.
+- **Minha lista**: cola o link, clica em **Buscar dados** (tenta puxar nome, foto e preço da loja), ajusta e adiciona.
+- **Lista do outro**: **Vou dar este** reserva o presente. O dono da lista não recebe essa informação da API.
+- **Ganhei!** move o item pra aba **Já ganhos**.
+- A página atualiza sozinha a cada 15 segundos e quando você volta pra aba.
+
+## Configurar o Supabase
+
+1. Crie um projeto em https://supabase.com.
+2. Em **SQL Editor**, rode o conteúdo de [`supabase/schema.sql`](supabase/schema.sql).
+3. Em **Project Settings > API**, copie `Project URL`, a chave `anon public` e a chave `service_role`.
+4. Em **Authentication > URL Configuration**, coloque a URL da Vercel (ex.: `https://lista-de-desejos.vercel.app`) em **Site URL**. É pra lá que o e-mail de confirmação manda.
+5. Depois que vocês dois criarem conta, desligue novos cadastros em **Authentication > Sign In / Providers > Allow new users to sign up**.
+
+As tabelas ficam com RLS ligado e sem políticas: o navegador não lê o banco direto, só a API (com a chave `service_role`) lê.
+
+## Publicar na Vercel
+
+1. Em https://vercel.com, **Add New > Project** e importe este repositório do GitHub.
+2. Em **Environment Variables**, cadastre:
+
+| Variável | Valor |
+| --- | --- |
+| `SUPABASE_URL` | Project URL do Supabase |
+| `SUPABASE_ANON_KEY` | chave `anon public` |
+| `SUPABASE_SERVICE_ROLE_KEY` | chave `service_role` (secreta) |
+| `ALLOWED_EMAILS` | e-mails de vocês dois, separados por vírgula |
+
+3. **Deploy**. Cada `git push` na `main` publica de novo.
+
+## Rodar local
+
+Precisa de Node 22.9+.
+
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Preencha o `.env` com os mesmos valores da Vercel e abra http://localhost:3000.
