@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nossa lista de desejos</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='12' width='24' height='17' rx='2' fill='%23ff5a5f'/%3E%3Crect x='2' y='8' width='28' height='6' rx='2' fill='%235b0e2d'/%3E%3Crect x='14' y='8' width='4' height='21' fill='%23ffd9e2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#1a0a11);
+--ink:light-dark(#2a0b18,#fbe9ef);
+--soft:light-dark(#7a4a5c,#d9a9ba);
+--wine:#5b0e2d;
+--blush:light-dark(#ffd9e2,#3a1424);
+--card:light-dark(#fff,#24101a);
+--line:light-dark(#f1d3dc,#47202f);
+--accent:#ff5a5f;
+--accent-ink:#fff;
+--ok:light-dark(#1d7a4f,#6fd3a2)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.08;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+header{background:var(--wine);color:#fff3f6}
+.top{display:flex;align-items:center;gap:18px;padding:28px 0 22px;flex-wrap:wrap}
+.top svg{flex:none;width:64px;height:64px}
+.top h1{font-size:clamp(32px,5vw,48px);flex:1 1 280px}
+.top p{margin:6px 0 0;color:#f6c6d4;font-size:16px}
+.me{display:flex;align-items:center;gap:10px;background:#ffffff1a;border:1px solid #ffffff33;border-radius:999px;padding:6px 6px 6px 16px;min-height:44px}
+.me button{border:0;background:#fff3f6;color:var(--wine);border-radius:999px;padding:8px 14px;font-weight:600;min-height:36px}
+
+nav.tabs{display:flex;gap:6px;overflow-x:auto;padding-top:4px}
+nav.tabs button{flex:none;border:0;background:transparent;color:#f6c6d4;padding:12px 18px;border-radius:14px 14px 0 0;font-weight:600;min-height:44px}
+nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav.tabs .n{display:inline-block;margin-left:6px;font-size:13px;opacity:.75}
+
+main{padding:28px 0 80px}
+.head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.head h2{font-size:clamp(26px,3.6vw,36px)}
+.sum{color:var(--soft);margin-top:6px}
+.sum b{color:var(--ink)}
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+.tools input,.tools select{height:44px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;font-size:16px}
+.tools input{width:220px}
+
+.add{background:var(--blush);border-radius:20px;padding:20px;margin-bottom:28px;display:grid;gap:12px}
+.add h3{font-size:22px}
+.row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) auto}
+.row2{display:grid;gap:12px;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
+label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--soft)}
+.field{height:46px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;font-size:16px;width:100%}
+textarea.field{height:auto;min-height:70px;padding:10px 14px;resize:vertical}
+.btn{height:46px;border:0;border-radius:12px;padding:0 18px;font-weight:700;background:var(--accent);color:var(--accent-ink);white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.dark{background:var(--wine);color:#fff}
+.btn[disabled]{opacity:.55;cursor:default}
+.hint{font-size:14px;color:var(--soft);margin:0}
+.preview{display:flex;gap:12px;align-items:center}
+.preview img{width:56px;height:56px;object-fit:cover;border-radius:10px;background:var(--card)}
+
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.pic{aspect-ratio:4/3;background:var(--blush);display:grid;place-items:center;overflow:hidden;position:relative}
+.pic img{width:100%;height:100%;object-fit:contain;background:#fff}
+.pic .ph{font-family:"Young Serif",Georgia,serif;font-size:64px;color:var(--wine);opacity:.5}
+.tag{position:absolute;top:10px;left:10px;background:var(--wine);color:#fff;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px}
+.tag.got{background:var(--ok);color:#fff}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.body h3{font-family:Figtree,system-ui,sans-serif;font-weight:700;font-size:17px;line-height:1.3}
+.body h3 a{text-decoration:none}
+.body h3 a:hover{text-decoration:underline}
+.meta{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;color:var(--soft);flex-wrap:wrap}
+.price{font-size:20px;font-weight:700;color:var(--ink)}
+.prio{display:inline-flex;align-items:center;gap:6px}
+.prio i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line)}
+.prio i.on{background:var(--accent)}
+.note{margin:0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.acts button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;padding:0 12px;font-weight:600;font-size:14px}
+.acts .main{background:var(--accent);color:#fff;border-color:var(--accent)}
+.acts .mine{background:var(--ok);color:#fff;border-color:var(--ok)}
+.acts .del{color:var(--accent)}
+.taken{font-size:14px;font-weight:600;color:var(--soft)}
+
+.empty{border:2px dashed var(--line);border-radius:20px;padding:40px 20px;text-align:center;color:var(--soft)}
+.empty h3{color:var(--ink);font-size:24px;margin-bottom:6px}
+
+dialog{border:0;border-radius:22px;padding:0;background:var(--bg);color:var(--ink);width:min(520px,calc(100vw - 32px));box-shadow:0 30px 80px #0006}
+dialog::backdrop{background:#2a0b18b3}
+dialog form{padding:24px;display:grid;gap:14px}
+dialog h2{font-size:28px}
+.people{display:flex;flex-wrap:wrap;gap:8px}
+.people button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--blush);font-weight:600}
+.dlg-acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--wine);color:#fff;padding:10px 10px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px #0005;z-index:10;max-width:calc(100vw - 32px)}
+.toast[hidden]{display:none}
+.toast button{border:0;background:#fff3f6;color:var(--wine);border-radius:10px;min-height:38px;padding:0 14px;font-weight:700}
+.status{font-size:14px;color:#f6c6d4}
+
+@media(max-width:640px){
+.row,.row2{grid-template-columns:minmax(0,1fr)}
+.tools input{width:100%}
+.tools{width:100%}
+.tools>*{flex:1}
+.top svg{width:48px;height:48px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="8" y="26" width="48" height="32" rx="4" fill="#ff5a5f"/>
+        <rect x="4" y="18" width="56" height="12" rx="3" fill="#ff8a8e"/>
+        <rect x="28" y="18" width="8" height="40" fill="#ffd9e2"/>
+        <path d="M32 18c-6-10-18-12-18-4 0 5 9 5 18 4zm0 0c6-10 18-12 18-4 0 5-9 5-18 4z" fill="none" stroke="#ffd9e2" stroke-width="4" stroke-linejoin="round"/>
+      </svg>
+      <div style="flex:1 1 260px">
+        <h1>Nossa lista de desejos</h1>
+        <p>Coloque o link, a gente vê o que o outro quer. Reservas ficam em segredo.</p>
+      </div>
+      <div class="me"><span id="meLabel">Quem é você?</span><button id="switchMe" type="button">Trocar</button></div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist"></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="head">
+    <div>
+      <h2 id="listTitle">Carregando…</h2>
+      <div class="sum" id="summary"></div>
+    </div>
+    <div class="tools">
+      <input id="search" type="search" placeholder="Buscar na lista" aria-label="Buscar na lista">
+      <select id="sort" aria-label="Ordenar">
+        <option value="prio">Mais desejados</option>
+        <option value="new">Mais recentes</option>
+        <option value="cheap">Menor preço</option>
+        <option value="pricey">Maior preço</option>
+      </select>
+    </div>
+  </div>
+
+  <form class="add" id="addForm" hidden>
+    <h3>Adicionar desejo</h3>
+    <div class="row">
+      <label>Link do produto
+        <input class="field" id="fUrl" type="url" inputmode="url" placeholder="https://loja.com.br/produto">
+      </label>
+      <label>&nbsp;
+        <button class="btn dark" id="fetchBtn" type="button">Buscar dados</button>
+      </label>
+    </div>
+    <div class="preview" id="preview" hidden><img id="pImg" alt="" referrerpolicy="no-referrer"><span class="hint" id="pText"></span></div>
+    <div class="row2">
+      <label>Nome
+        <input class="field" id="fTitle" maxlength="200" placeholder="Ex.: Fone sem fio">
+      </label>
+      <label>Preço (R$)
+        <input class="field" id="fPrice" inputmode="decimal" placeholder="199,90">
+      </label>
+      <label>Quanto quero
+        <select class="field" id="fPrio">
+          <option value="3">Quero muito</option>
+          <option value="2" selected>Seria legal</option>
+          <option value="1">Se sobrar</option>
+        </select>
+      </label>
+    </div>
+    <label>Observação
+      <textarea class="field" id="fNote" maxlength="1000" placeholder="Tamanho, cor, voltagem…"></textarea>
+    </label>
+    <div class="dlg-acts" style="justify-content:space-between;align-items:center">
+      <p class="hint" id="addHint">Cole o link e clique em Buscar dados pra preencher sozinho.</p>
+      <div class="dlg-acts">
+        <button class="btn ghost" id="clearBtn" type="button">Limpar</button>
+        <button class="btn" type="submit">Adicionar à minha lista</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="grid" id="grid"></div>
+</main>
+
+<dialog id="whoDlg">
+  <form method="dialog" id="whoForm">
+    <h2>Quem está usando?</h2>
+    <div class="people" id="peopleList"></div>
+    <label>Ou digite seu nome
+      <input class="field" id="newName" maxlength="40" placeholder="Seu nome" autocomplete="given-name">
+    </label>
+    <div class="dlg-acts"><button class="btn" type="submit">Entrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="editDlg">
+  <form method="dialog" id="editForm">
+    <h2>Editar desejo</h2>
+    <label>Nome <input class="field" id="eTitle" maxlength="200" required></label>
+    <label>Link <input class="field" id="eUrl" type="url"></label>
+    <label>Imagem (link) <input class="field" id="eImage" type="url"></label>
+    <div class="row2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+      <label>Preço (R$) <input class="field" id="ePrice" inputmode="decimal"></label>
+      <label>Quanto quero
+        <select class="field" id="ePrio">
+          <option value="3">Quero muito</option>
+          <option value="2">Seria legal</option>
+          <option value="1">Se sobrar</option>
+        </select>
+      </label>
+    </div>
+    <label>Observação <textarea class="field" id="eNote" maxlength="1000"></textarea></label>
+    <div class="dlg-acts">
+      <button class="btn ghost" type="button" id="eCancel">Cancelar</button>
+      <button class="btn" type="submit">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastUndo" type="button">Desfazer</button></div>
+
+<script>
+{
+const RECEIVED = '__received';
+const PRIO = {3: 'Quero muito', 2: 'Seria legal', 1: 'Se sobrar'};
+const brl = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+
+const state = {
+  me: store.get('wish.me') || '',
+  tab: store.get('wish.tab') || '',
+  people: [],
+  items: [],
+  query: '',
+  sort: store.get('wish.sort') || 'prio',
+  editing: null,
+  undo: null
+};
+
+async function api(path, opts = {}) {
+  const sep = path.includes('?') ? '&' : '?';
+  const res = await fetch(`/api/${path}${sep}me=${encodeURIComponent(state.me)}`, {
+    method: opts.method || 'GET',
+    headers: opts.body ? {'Content-Type': 'application/json'} : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Algo deu errado');
+  return data;
+}
+
+async function load() {
+  try {
+    const [people, items] = await Promise.all([api('people'), api('items')]);
+    state.people = people;
+    state.items = items;
+    if (state.me && !people.includes(state.me)) state.me = '';
+    if (!state.me) openWho();
+    render();
+  } catch (e) {
+    $('listTitle').textContent = 'Não consegui falar com o servidor';
+    $('summary').textContent = e.message;
+  }
+}
+
+function tabsList() {
+  const others = state.people.filter(p => p !== state.me);
+  const mine = state.me ? [state.me] : [];
+  return [...mine, ...others, RECEIVED];
+}
+
+function currentTab() {
+  const tabs = tabsList();
+  if (!tabs.includes(state.tab)) state.tab = tabs[0] || RECEIVED;
+  return state.tab;
+}
+
+function tabLabel(t) {
+  if (t === RECEIVED) return 'Já ganhos';
+  return t === state.me ? 'Minha lista' : `Lista de ${t}`;
+}
+
+function visibleItems(tab) {
+  const q = state.query.trim().toLowerCase();
+  let list = tab === RECEIVED
+    ? state.items.filter(i => i.received)
+    : state.items.filter(i => i.owner === tab && !i.received);
+  if (q) list = list.filter(i => [i.title, i.note, host(i.url)].join(' ').toLowerCase().includes(q));
+  const price = i => i.price ?? Infinity;
+  const sorters = {
+    prio: (a, b) => b.priority - a.priority || b.createdAt.localeCompare(a.createdAt),
+    new: (a, b) => b.createdAt.localeCompare(a.createdAt),
+    cheap: (a, b) => price(a) - price(b),
+    pricey: (a, b) => (b.price ?? -1) - (a.price ?? -1)
+  };
+  return list.sort(sorters[state.sort] || sorters.prio);
+}
+
+function renderTabs(tab) {
+  $('tabs').innerHTML = tabsList().map(t => {
+    const n = t === RECEIVED
+      ? state.items.filter(i => i.received).length
+      : state.items.filter(i => i.owner === t && !i.received).length;
+    return `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === tab}">${esc(tabLabel(t))}<span class="n">${n}</span></button>`;
+  }).join('');
+}
+
+function cardActions(i) {
+  const isMine = i.owner === state.me;
+  if (isMine && i.received) return `<button type="button" data-act="unreceive">Ainda não ganhei</button><button type="button" class="del" data-act="delete">Excluir</button>`;
+  if (isMine) return `<button type="button" data-act="edit">Editar</button><button type="button" data-act="receive">Ganhei!</button><button type="button" class="del" data-act="delete">Excluir</button>`;
+  if (i.received) return `<span class="taken">${esc(i.owner)} já ganhou</span>`;
+  if (i.reservedBy === state.me) return `<button type="button" class="mine" data-act="unreserve">Você vai dar · desistir</button>`;
+  if (i.reservedBy) return `<span class="taken">Reservado por ${esc(i.reservedBy)}</span>`;
+  return `<button type="button" class="main" data-act="reserve">Vou dar este</button>`;
+}
+
+function card(i, tab) {
+  const url = safeUrl(i.url);
+  const img = safeUrl(i.image);
+  const initial = esc((i.title || '?').trim().charAt(0).toUpperCase());
+  const tag = tab === RECEIVED
+    ? `<span class="tag got">${esc(i.owner)} ganhou</span>`
+    : (i.owner !== state.me && i.reservedBy ? `<span class="tag">Reservado</span>` : '');
+  const dots = [1, 2, 3].map(n => `<i class="${n <= i.priority ? 'on' : ''}"></i>`).join('');
+  return `<article class="card" data-id="${esc(i.id)}">
+    <div class="pic">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span class="ph"${img ? ' hidden' : ''}>${initial}</span>${tag}</div>
+    <div class="body">
+      <h3>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>` : esc(i.title)}</h3>
+      <div class="meta"><span class="price">${i.price != null ? esc(brl.format(i.price)) : 'Sem preço'}</span><span class="prio" title="${esc(PRIO[i.priority])}">${dots} ${esc(PRIO[i.priority])}</span></div>
+      ${url ? `<div class="meta">${esc(host(url))}</div>` : ''}
+      ${i.note ? `<p class="note">${esc(i.note)}</p>` : ''}
+      <div class="acts">${cardActions(i)}</div>
+    </div>
+  </article>`;
+}
+
+function render() {
+  const tab = currentTab();
+  renderTabs(tab);
+  $('meLabel').textContent = state.me ? `Você: ${state.me}` : 'Quem é você?';
+  const mineTab = tab === state.me;
+  $('addForm').hidden = !mineTab;
+  $('listTitle').textContent = tabLabel(tab);
+  $('sort').value = state.sort;
+
+  const list = visibleItems(tab);
+  const total = list.reduce((s, i) => s + (i.price || 0), 0);
+  const reserved = tab !== RECEIVED && !mineTab ? list.filter(i => i.reservedBy).length : 0;
+  $('summary').innerHTML = list.length
+    ? `<b>${list.length}</b> ${list.length === 1 ? 'item' : 'itens'}${total ? ` · <b>${esc(brl.format(total))}</b> no total` : ''}${reserved ? ` · ${reserved} já ${reserved === 1 ? 'reservado' : 'reservados'}` : ''}`
+    : '';
+
+  if (!list.length) {
+    const msg = state.query
+      ? ['Nada encontrado', 'Tente outra busca.']
+      : tab === RECEIVED
+        ? ['Nenhum presente ganho ainda', 'Quando alguém marcar "Ganhei!", aparece aqui.']
+        : mineTab
+          ? ['Sua lista está vazia', 'Cole o link de algo que você quer ganhar no formulário acima.']
+          : [`${tab} ainda não adicionou nada`, 'Volte mais tarde ou dê uma indireta.'];
+    $('grid').innerHTML = `<div class="empty" style="grid-column:1/-1"><h3>${esc(msg[0])}</h3>${esc(msg[1])}</div>`;
+    return;
+  }
+  $('grid').innerHTML = list.map(i => card(i, tab)).join('');
+}
+
+function openWho() {
+  $('peopleList').innerHTML = state.people.map(p => `<button type="button" data-person="${esc(p)}">${esc(p)}</button>`).join('');
+  $('newName').value = '';
+  if (!$('whoDlg').open) $('whoDlg').showModal();
+}
+
+async function choosePerson(name) {
+  const res = await api('people', {method: 'POST', body: {name}});
+  state.me = res.name;
+  state.tab = res.name;
+  store.set('wish.me', state.me);
+  store.set('wish.tab', state.tab);
+  $('whoDlg').close();
+  await load();
+}
+
+function showToast(msg, undo) {
+  state.undo = undo || null;
+  $('toastMsg').textContent = msg;
+  $('toastUndo').hidden = !undo;
+  $('toast').hidden = false;
+  clearTimeout(showToast.t);
+  showToast.t = setTimeout(() => { $('toast').hidden = true; state.undo = null; }, 6000);
+}
+
+async function run(fn) {
+  try { await fn(); } catch (e) { showToast(e.message); }
+}
+
+async function fillFromLink() {
+  const url = $('fUrl').value.trim();
+  if (!url) { $('fUrl').focus(); return; }
+  const btn = $('fetchBtn');
+  btn.disabled = true;
+  btn.textContent = 'Buscando…';
+  try {
+    const p = await api('preview', {method: 'POST', body: {url}});
+    if (p.title && !$('fTitle').value) $('fTitle').value = p.title;
+    if (p.price != null && !$('fPrice').value) $('fPrice').value = String(p.price).replace('.', ',');
+    $('addForm').dataset.image = p.image || '';
+    $('preview').hidden = !p.image && !p.title;
+    $('pImg').hidden = !p.image;
+    if (p.image) $('pImg').src = p.image;
+    $('pText').textContent = p.title || p.image
+      ? 'Achei estes dados. Confira e ajuste se precisar.'
+      : '';
+    $('addHint').textContent = !p.title && !p.image
+      ? 'Essa loja não deixou ler os dados. Preencha o nome e o preço na mão.'
+      : p.price == null
+        ? 'A loja não mostrou o preço pra mim. Digite o preço na mão.'
+        : 'Pronto pra adicionar.';
+  } catch (e) {
+    $('addHint').textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Buscar dados';
+  }
+}
+
+function resetAdd() {
+  $('addForm').reset();
+  $('addForm').dataset.image = '';
+  $('preview').hidden = true;
+  $('addHint').textContent = 'Cole o link e clique em Buscar dados pra preencher sozinho.';
+}
+
+function openEdit(item) {
+  state.editing = item.id;
+  $('eTitle').value = item.title || '';
+  $('eUrl').value = item.url || '';
+  $('eImage').value = item.image || '';
+  $('ePrice').value = item.price != null ? String(item.price).replace('.', ',') : '';
+  $('ePrio').value = String(item.priority);
+  $('eNote').value = item.note || '';
+  $('editDlg').showModal();
+}
+
+const actions = {
+  edit: item => openEdit(item),
+  receive: item => run(async () => { await api(`items/${item.id}`, {method: 'PATCH', body: {received: true}}); showToast('Oba! Movido pra "Já ganhos".', () => api(`items/${item.id}`, {method: 'PATCH', body: {received: false}})); }),
+  unreceive: item => run(() => api(`items/${item.id}`, {method: 'PATCH', body: {received: false}})),
+  delete: item => run(async () => {
+    const removed = await api(`items/${item.id}`, {method: 'DELETE'});
+    showToast(`"${item.title}" excluído.`, () => api('restore', {method: 'POST', body: removed}));
+  }),
+  reserve: item => run(async () => { await api(`items/${item.id}/reserve`, {method: 'POST'}); showToast(`Reservado. ${item.owner} não vai ver.`); }),
+  unreserve: item => run(() => api(`items/${item.id}/reserve`, {method: 'DELETE'}))
+};
+
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  state.tab = b.dataset.tab;
+  store.set('wish.tab', state.tab);
+  render();
+});
+
+$('grid').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const item = state.items.find(i => i.id === b.closest('.card').dataset.id);
+  if (item) actions[b.dataset.act](item);
+});
+
+$('grid').addEventListener('error', e => {
+  if (e.target.tagName !== 'IMG') return;
+  e.target.remove();
+  const ph = e.target.parentElement?.querySelector('.ph');
+  if (ph) ph.hidden = false;
+}, true);
+
+$('search').addEventListener('input', e => { state.query = e.target.value; render(); });
+$('sort').addEventListener('change', e => { state.sort = e.target.value; store.set('wish.sort', state.sort); render(); });
+$('switchMe').addEventListener('click', openWho);
+$('fetchBtn').addEventListener('click', fillFromLink);
+$('clearBtn').addEventListener('click', () => { resetAdd(); $('fUrl').focus(); });
+$('fUrl').addEventListener('paste', () => setTimeout(fillFromLink, 0));
+
+$('peopleList').addEventListener('click', e => {
+  const b = e.target.closest('[data-person]');
+  if (b) run(() => choosePerson(b.dataset.person));
+});
+
+$('whoForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('newName').value.trim();
+  if (!name) { $('newName').focus(); return; }
+  run(() => choosePerson(name));
+});
+
+$('whoDlg').addEventListener('cancel', e => { if (!state.me) e.preventDefault(); });
+
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const body = {
+    owner: state.me,
+    url: $('fUrl').value.trim(),
+    title: $('fTitle').value.trim(),
+    price: $('fPrice').value.trim(),
+    priority: Number($('fPrio').value),
+    note: $('fNote').value.trim(),
+    image: $('addForm').dataset.image || ''
+  };
+  if (!body.url && !body.title) { $('addHint').textContent = 'Coloque pelo menos um link ou um nome.'; return; }
+  run(async () => { await api('items', {method: 'POST', body}); resetAdd(); showToast('Adicionado à sua lista.'); });
+});
+
+$('editForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = state.editing;
+  const body = {
+    title: $('eTitle').value.trim(),
+    url: $('eUrl').value.trim(),
+    image: $('eImage').value.trim(),
+    price: $('ePrice').value.trim(),
+    priority: Number($('ePrio').value),
+    note: $('eNote').value.trim()
+  };
+  run(async () => { await api(`items/${id}`, {method: 'PATCH', body}); $('editDlg').close(); });
+});
+$('eCancel').addEventListener('click', () => $('editDlg').close());
+
+$('toastUndo').addEventListener('click', () => {
+  const undo = state.undo;
+  $('toast').hidden = true;
+  state.undo = null;
+  if (undo) run(undo);
+});
+
+const events = new EventSource('/api/events');
+events.onmessage = () => load();
+
+load();
+}
+</script>
+</body>
+</html>
