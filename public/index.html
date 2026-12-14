@@ -65,7 +65,12 @@ textarea.field{height:auto;min-height:70px;padding:10px 14px;resize:vertical}
 .btn[disabled]{opacity:.55;cursor:default}
 .hint{font-size:14px;color:var(--soft);margin:0}
 .preview{display:flex;gap:12px;align-items:center}
-.preview img{width:56px;height:56px;object-fit:cover;border-radius:10px;background:var(--card)}
+.preview{flex-wrap:wrap}
+.preview img,.thumb{width:64px;height:64px;object-fit:cover;border-radius:12px;background:var(--card);border:1px solid var(--line);flex:none}
+.thumb{display:grid;place-items:center;font-size:13px;color:var(--soft);text-align:center;line-height:1.2}
+.file{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;height:44px}
+.file:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.file input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
@@ -164,7 +169,12 @@ dialog h2{font-size:28px}
         <button class="btn dark" id="fetchBtn" type="button">Buscar dados</button>
       </label>
     </div>
-    <div class="preview" id="preview" hidden><img id="pImg" alt="" referrerpolicy="no-referrer"><span class="hint" id="pText"></span></div>
+    <div class="preview" id="preview">
+      <img id="pImg" alt="" referrerpolicy="no-referrer" hidden><span class="thumb" id="pEmpty">Sem foto</span>
+      <label class="btn ghost file">Escolher foto<input type="file" id="fPhoto" accept="image/*"></label>
+      <button class="btn ghost" id="fPhotoClear" type="button" hidden>Tirar foto</button>
+      <span class="hint" id="pText"></span>
+    </div>
     <div class="row2">
       <label>Nome
         <input class="field" id="fTitle" maxlength="200" placeholder="Ex.: Fone sem fio">
@@ -231,6 +241,11 @@ dialog h2{font-size:28px}
     <h2>Editar desejo</h2>
     <label>Nome <input class="field" id="eTitle" maxlength="200" required></label>
     <label>Link <input class="field" id="eUrl" type="url"></label>
+    <div class="preview">
+      <img id="eThumb" alt="" referrerpolicy="no-referrer" hidden><span class="thumb" id="eEmpty">Sem foto</span>
+      <label class="btn ghost file">Enviar foto<input type="file" id="ePhoto" accept="image/*"></label>
+      <span class="hint" id="eHint"></span>
+    </div>
     <label>Imagem (link) <input class="field" id="eImage" type="url"></label>
     <div class="row2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
       <label>Preço (R$) <input class="field" id="ePrice" inputmode="decimal"></label>
@@ -258,6 +273,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const RECEIVED = '__received';
 const PRIO = {3: 'Quero muito', 2: 'Seria legal', 1: 'Se sobrar'};
 const REFRESH_MS = 15000;
+const PHOTO_MAX_SIDE = 1000;
 const brl = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -501,10 +517,7 @@ async function fillFromLink() {
     const p = await api('preview', {method: 'POST', body: {url}});
     if (p.title && !$('fTitle').value) $('fTitle').value = p.title;
     if (p.price != null && !$('fPrice').value) $('fPrice').value = String(p.price).replace('.', ',');
-    $('addForm').dataset.image = p.image || '';
-    $('preview').hidden = !p.image && !p.title;
-    $('pImg').hidden = !p.image;
-    if (p.image) $('pImg').src = p.image;
+    if (p.image) setAddImage(p.image);
     $('pText').textContent = p.title || p.image ? 'Achei estes dados. Confira e ajuste se precisar.' : '';
     $('addHint').textContent = !p.title && !p.image
       ? 'Essa loja não deixou ler os dados. Preencha o nome e o preço na mão.'
@@ -519,10 +532,57 @@ async function fillFromLink() {
   }
 }
 
+function setThumb(imgId, emptyId, url) {
+  $(imgId).hidden = !url;
+  $(emptyId).hidden = Boolean(url);
+  if (url) $(imgId).src = url; else $(imgId).removeAttribute('src');
+}
+
+function setAddImage(url) {
+  $('addForm').dataset.image = url || '';
+  setThumb('pImg', 'pEmpty', url);
+  $('fPhotoClear').hidden = !url;
+}
+
+async function shrinkPhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Não consegui ler essa foto');
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Não consegui ler essa foto'));
+    reader.readAsDataURL(blob);
+  });
+  return {type: 'image/jpeg', data: String(dataUrl).split(',')[1]};
+}
+
+async function sendPhoto(input, hintId) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return '';
+  $(hintId).textContent = 'Enviando foto…';
+  try {
+    const payload = await shrinkPhoto(file);
+    const { url } = await api('upload', {method: 'POST', body: payload});
+    $(hintId).textContent = 'Foto enviada.';
+    return url;
+  } catch (e) {
+    $(hintId).textContent = /decode|bitmap|source image/i.test(e.message) ? 'Não consegui abrir essa foto. Tente uma JPG ou PNG.' : e.message;
+    return '';
+  }
+}
+
 function resetAdd() {
   $('addForm').reset();
-  $('addForm').dataset.image = '';
-  $('preview').hidden = true;
+  setAddImage('');
+  $('pText').textContent = '';
   $('addHint').textContent = 'Cole o link e clique em Buscar dados pra preencher sozinho.';
 }
 
@@ -531,6 +591,8 @@ function openEdit(item) {
   $('eTitle').value = item.title || '';
   $('eUrl').value = item.url || '';
   $('eImage').value = item.image || '';
+  $('eHint').textContent = '';
+  setThumb('eThumb', 'eEmpty', item.image || '');
   $('ePrice').value = item.price != null ? String(item.price).replace('.', ',') : '';
   $('ePrio').value = String(item.priority);
   $('eNote').value = item.note || '';
@@ -581,6 +643,18 @@ $('search').addEventListener('input', e => { state.query = e.target.value; rende
 $('sort').addEventListener('change', e => { state.sort = e.target.value; store.set('wish.sort', state.sort); render(); });
 $('fetchBtn').addEventListener('click', fillFromLink);
 $('clearBtn').addEventListener('click', () => { resetAdd(); $('fUrl').focus(); });
+$('fPhoto').addEventListener('change', async e => {
+  const url = await sendPhoto(e.target, 'pText');
+  if (url) setAddImage(url);
+});
+$('fPhotoClear').addEventListener('click', () => { setAddImage(''); $('pText').textContent = ''; });
+$('ePhoto').addEventListener('change', async e => {
+  const url = await sendPhoto(e.target, 'eHint');
+  if (url) { $('eImage').value = url; setThumb('eThumb', 'eEmpty', url); }
+});
+$('eImage').addEventListener('change', e => setThumb('eThumb', 'eEmpty', e.target.value.trim()));
+$('pImg').addEventListener('error', () => setThumb('pImg', 'pEmpty', ''));
+$('eThumb').addEventListener('error', () => setThumb('eThumb', 'eEmpty', ''));
 $('fUrl').addEventListener('paste', () => setTimeout(fillFromLink, 0));
 
 $('logoutBtn').addEventListener('click', async () => {

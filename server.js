@@ -28,7 +28,7 @@ async function readJson(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 100_000) return null;
+    if (size > 4_000_000) return null;
     chunks.push(chunk);
   }
   if (!chunks.length) return {};
