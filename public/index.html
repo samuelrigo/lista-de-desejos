@@ -173,7 +173,7 @@ dialog h2{font-size:28px}
       <img id="pImg" alt="" referrerpolicy="no-referrer" hidden><span class="thumb" id="pEmpty">Sem foto</span>
       <label class="btn ghost file">Escolher foto<input type="file" id="fPhoto" accept="image/*"></label>
       <button class="btn ghost" id="fPhotoClear" type="button" hidden>Tirar foto</button>
-      <span class="hint" id="pText"></span>
+      <span class="hint" id="pText">Ou copie uma imagem e cole aqui com Ctrl+V.</span>
     </div>
     <div class="row2">
       <label>Nome
@@ -244,7 +244,7 @@ dialog h2{font-size:28px}
     <div class="preview">
       <img id="eThumb" alt="" referrerpolicy="no-referrer" hidden><span class="thumb" id="eEmpty">Sem foto</span>
       <label class="btn ghost file">Enviar foto<input type="file" id="ePhoto" accept="image/*"></label>
-      <span class="hint" id="eHint"></span>
+      <span class="hint" id="eHint">Ou cole uma imagem com Ctrl+V.</span>
     </div>
     <label>Imagem (link) <input class="field" id="eImage" type="url"></label>
     <div class="row2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
@@ -274,6 +274,8 @@ const RECEIVED = '__received';
 const PRIO = {3: 'Quero muito', 2: 'Seria legal', 1: 'Se sobrar'};
 const REFRESH_MS = 15000;
 const PHOTO_MAX_SIDE = 1000;
+const ADD_PHOTO_HINT = 'Ou copie uma imagem e cole aqui com Ctrl+V.';
+const EDIT_PHOTO_HINT = 'Ou cole uma imagem com Ctrl+V.';
 const brl = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -566,6 +568,10 @@ async function shrinkPhoto(file) {
 async function sendPhoto(input, hintId) {
   const file = input.files?.[0];
   input.value = '';
+  return sendFile(file, hintId);
+}
+
+async function sendFile(file, hintId) {
   if (!file) return '';
   $(hintId).textContent = 'Enviando foto…';
   try {
@@ -582,7 +588,7 @@ async function sendPhoto(input, hintId) {
 function resetAdd() {
   $('addForm').reset();
   setAddImage('');
-  $('pText').textContent = '';
+  $('pText').textContent = ADD_PHOTO_HINT;
   $('addHint').textContent = 'Cole o link e clique em Buscar dados pra preencher sozinho.';
 }
 
@@ -591,7 +597,7 @@ function openEdit(item) {
   $('eTitle').value = item.title || '';
   $('eUrl').value = item.url || '';
   $('eImage').value = item.image || '';
-  $('eHint').textContent = '';
+  $('eHint').textContent = EDIT_PHOTO_HINT;
   setThumb('eThumb', 'eEmpty', item.image || '');
   $('ePrice').value = item.price != null ? String(item.price).replace('.', ',') : '';
   $('ePrio').value = String(item.priority);
@@ -643,11 +649,36 @@ $('search').addEventListener('input', e => { state.query = e.target.value; rende
 $('sort').addEventListener('change', e => { state.sort = e.target.value; store.set('wish.sort', state.sort); render(); });
 $('fetchBtn').addEventListener('click', fillFromLink);
 $('clearBtn').addEventListener('click', () => { resetAdd(); $('fUrl').focus(); });
+const photoTargets = {
+  add: {hint: 'pText', apply: url => setAddImage(url)},
+  edit: {hint: 'eHint', apply: url => { $('eImage').value = url; setThumb('eThumb', 'eEmpty', url); }}
+};
+
+function pastedImage(e) {
+  const items = [...(e.clipboardData?.items || [])];
+  return items.find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile() || null;
+}
+
+function activePhotoTarget() {
+  if ($('editDlg').open) return photoTargets.edit;
+  if (!$('addForm').hidden && !$('authDlg').open && !$('nameDlg').open) return photoTargets.add;
+  return null;
+}
+
+document.addEventListener('paste', async e => {
+  const file = pastedImage(e);
+  const target = file && activePhotoTarget();
+  if (!target) return;
+  e.preventDefault();
+  const url = await sendFile(file, target.hint);
+  if (url) target.apply(url);
+});
+
 $('fPhoto').addEventListener('change', async e => {
   const url = await sendPhoto(e.target, 'pText');
   if (url) setAddImage(url);
 });
-$('fPhotoClear').addEventListener('click', () => { setAddImage(''); $('pText').textContent = ''; });
+$('fPhotoClear').addEventListener('click', () => { setAddImage(''); $('pText').textContent = ADD_PHOTO_HINT; });
 $('ePhoto').addEventListener('change', async e => {
   const url = await sendPhoto(e.target, 'eHint');
   if (url) { $('eImage').value = url; setThumb('eThumb', 'eEmpty', url); }
@@ -655,7 +686,7 @@ $('ePhoto').addEventListener('change', async e => {
 $('eImage').addEventListener('change', e => setThumb('eThumb', 'eEmpty', e.target.value.trim()));
 $('pImg').addEventListener('error', () => setThumb('pImg', 'pEmpty', ''));
 $('eThumb').addEventListener('error', () => setThumb('eThumb', 'eEmpty', ''));
-$('fUrl').addEventListener('paste', () => setTimeout(fillFromLink, 0));
+$('fUrl').addEventListener('paste', e => { if (e.clipboardData?.getData('text')) setTimeout(fillFromLink, 0); });
 
 $('logoutBtn').addEventListener('click', async () => {
   await sb.auth.signOut();
