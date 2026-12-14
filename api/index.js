@@ -2,7 +2,8 @@ import { handleApi } from '../lib/api.js';
 
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
-  const path = url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '');
+  const fromQuery = req.query?.path ?? url.searchParams.get('path');
+  const path = (Array.isArray(fromQuery) ? fromQuery.join('/') : fromQuery) ?? url.pathname.replace(/^\/api\/?/, '');
   const result = await handleApi({
     method: req.method,
     path,
