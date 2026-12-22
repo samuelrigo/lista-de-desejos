@@ -11,7 +11,8 @@ Roda na Vercel (página + API) com Supabase (login e banco Postgres).
 - **Botão "Quero este"**: para lojas que bloqueiam a leitura (Zara, OLX), arraste o botão do formulário para a barra de favoritos e clique nele na página do produto. A lista abre preenchida para conferir.
 - **Lista do outro**: **Vou dar este** reserva o presente. O dono da lista não recebe essa informação da API.
 - **Ganhei!** move o item pra aba **Já ganhos**.
-- **Perfil** muda o e-mail e a senha, sempre pedindo a senha atual. O e-mail só troca depois da confirmação pelos links enviados.
+- **Perfil**, ao lado de **Sair**, muda o e-mail e a senha, sempre pedindo a senha atual. O e-mail só troca depois da confirmação pelos links enviados.
+- Quem esqueceu a senha pede um link por e-mail, no login ou no Perfil, e escolhe a nova sem informar a atual.
 - Quem troca de e-mail pelo Perfil continua com acesso sem mexer em `ALLOWED_EMAILS`. O e-mail original precisa continuar na lista: tirar ele de lá corta o acesso.
 - A página atualiza sozinha a cada 15 segundos e quando você volta pra aba.
 
