@@ -523,6 +523,8 @@ async function fillFromLink() {
     $('pText').textContent = p.title || p.image ? 'Achei estes dados. Confira e ajuste se precisar.' : '';
     $('addHint').textContent = !p.title && !p.image
       ? 'Essa loja não deixou ler os dados. Preencha o nome e o preço na mão.'
+      : p.price == null && !p.image
+        ? 'Essa loja bloqueia a leitura: veio só o nome. Digite o preço e cole a foto com Ctrl+V.'
       : p.price == null
         ? 'A loja não mostrou o preço pra mim. Digite o preço na mão.'
         : 'Pronto pra adicionar.';
