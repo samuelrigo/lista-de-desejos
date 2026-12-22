@@ -37,6 +37,11 @@ header{background:var(--wine);color:#fff3f6}
 .top p{margin:6px 0 0;color:#f6c6d4;font-size:16px}
 .me{display:flex;align-items:center;gap:10px;background:#ffffff1a;border:1px solid #ffffff33;border-radius:999px;padding:6px 6px 6px 16px;min-height:44px}
 .me button{border:0;background:#fff3f6;color:var(--wine);border-radius:999px;padding:8px 14px;font-weight:600;min-height:36px}
+.me #profileBtn{background:transparent;color:#fff3f6}
+.me #profileBtn:hover{background:#ffffff1a}
+.me #profileBtn[aria-pressed=true]{background:var(--blush);color:var(--ink)}
+.link{justify-self:start;border:0;background:transparent;padding:0;min-height:32px;font-size:14px;font-weight:600;text-decoration:underline}
+.link[disabled]{opacity:.55;cursor:default}
 
 nav.tabs{display:flex;gap:6px;overflow-x:auto;padding-top:4px}
 nav.tabs button{flex:none;border:0;background:transparent;color:#f6c6d4;padding:12px 18px;border-radius:14px 14px 0 0;font-weight:600;min-height:44px}
@@ -146,7 +151,7 @@ dialog h2{font-size:28px}
         <h1>Nossa lista de desejos</h1>
         <p>Coloque o link, a gente vê o que o outro quer. Reservas ficam em segredo.</p>
       </div>
-      <div class="me" id="meBox" hidden><span id="meLabel"></span><button id="logoutBtn" type="button">Sair</button></div>
+      <div class="me" id="meBox" hidden><span id="meLabel"></span><button id="profileBtn" type="button" aria-pressed="false">Perfil</button><button id="logoutBtn" type="button">Sair</button></div>
     </div>
     <nav class="tabs" id="tabs" role="tablist"></nav>
   </div>
@@ -239,9 +244,12 @@ dialog h2{font-size:28px}
     </form>
     <form class="add" id="passForm">
       <h3>Mudar senha</h3>
-      <label>Senha atual
-        <input class="field" id="oldPass" type="password" autocomplete="current-password" required>
-      </label>
+      <div id="oldPassRow">
+        <label>Senha atual
+          <input class="field" id="oldPass" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="link" id="forgotProfile" type="button">Não sei minha senha atual</button>
+      </div>
       <label>Nova senha
         <input class="field" id="newPass" type="password" autocomplete="new-password" minlength="6" required>
       </label>
@@ -266,6 +274,7 @@ dialog h2{font-size:28px}
     <label>Senha
       <input class="field" id="aPass" type="password" autocomplete="current-password" minlength="6" required>
     </label>
+    <button class="link" id="forgotAuth" type="button">Esqueci minha senha</button>
     <p class="hint" id="authMsg" role="alert"></p>
     <div class="dlg-acts" style="justify-content:space-between;align-items:center">
       <button class="btn ghost" id="authToggle" type="button">Criar conta</button>
@@ -348,7 +357,8 @@ const state = {
   editing: null,
   captured: readCapturedProduct(location.hash),
   undo: null,
-  signup: false
+  signup: false,
+  recovery: false
 };
 
 let sb = null;
@@ -391,12 +401,12 @@ async function load() {
 function tabsList() {
   if (!state.me) return [RECEIVED];
   const others = state.people.filter(p => p.id !== state.me.id).map(p => p.id);
-  return [state.me.id, ...others, RECEIVED, PROFILE];
+  return [state.me.id, ...others, RECEIVED];
 }
 
 function currentTab() {
   const tabs = tabsList();
-  if (!tabs.includes(state.tab)) state.tab = tabs[0];
+  if (state.tab !== PROFILE && !tabs.includes(state.tab)) state.tab = tabs[0];
   return state.tab;
 }
 
@@ -427,7 +437,7 @@ function renderTabs(tab) {
     const n = t === RECEIVED
       ? state.items.filter(i => i.received).length
       : state.items.filter(i => i.owner === t && !i.received).length;
-    return `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === tab}">${esc(tabLabel(t))}${t === PROFILE ? '' : `<span class="n">${n}</span>`}</button>`;
+    return `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === tab}">${esc(tabLabel(t))}<span class="n">${n}</span></button>`;
   }).join('');
 }
 
@@ -474,6 +484,7 @@ function render() {
   $('sort').value = state.sort;
   const profileTab = tab === PROFILE;
   $('profile').hidden = !profileTab;
+  $('profileBtn').setAttribute('aria-pressed', String(profileTab));
   $('listTools').hidden = profileTab;
   $('grid').hidden = profileTab;
   if (profileTab) {
@@ -567,13 +578,58 @@ async function changeEmail() {
 async function changePassword() {
   const password = $('newPass').value;
   if (password !== $('newPass2').value) throw new Error('As senhas novas não são iguais.');
-  await confirmPassword($('oldPass').value);
+  if (!state.recovery) await confirmPassword($('oldPass').value);
   const { error } = await sb.auth.updateUser({password});
   if (error) throw error;
+  setRecovery(false);
   return 'Senha alterada.';
 }
 
+function setRecovery(on) {
+  state.recovery = on;
+  $('oldPassRow').hidden = on;
+  $('emailForm').hidden = on;
+  $('oldPass').required = !on;
+}
+
+function openProfile() {
+  state.tab = PROFILE;
+  store.set('wish.tab', PROFILE);
+  render();
+}
+
+function startRecovery() {
+  setRecovery(true);
+  $('passMsg').textContent = 'Link confirmado. Escolha a nova senha.';
+  openProfile();
+}
+
+async function sendRecovery(btn, msgId, getEmail) {
+  btn.disabled = true;
+  $(msgId).textContent = 'Enviando…';
+  try {
+    const email = await getEmail();
+    const { error } = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin});
+    if (error) throw error;
+    $(msgId).textContent = `Se ${email} tiver conta, o link pra criar uma nova senha chega por e-mail.`;
+  } catch (err) {
+    $(msgId).textContent = profileError(err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function linkError() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has('error')) return '';
+  history.replaceState(null, '', location.pathname);
+  return params.get('error_code') === 'otp_expired'
+    ? 'Esse link venceu ou já foi usado. Peça outro.'
+    : 'Esse link não funcionou. Peça outro.';
+}
+
 function resetProfile() {
+  setRecovery(false);
   $('emailForm').reset();
   $('passForm').reset();
   $('emailMsg').textContent = '';
@@ -599,6 +655,7 @@ function setAuthMode(signup) {
   $('authSubmit').textContent = signup ? 'Criar conta' : 'Entrar';
   $('authToggle').textContent = signup ? 'Já tenho conta' : 'Criar conta';
   $('nameRow').hidden = !signup;
+  $('forgotAuth').hidden = signup;
   $('aName').required = signup;
   $('aPass').autocomplete = signup ? 'new-password' : 'current-password';
 }
@@ -794,7 +851,6 @@ $('tabs').addEventListener('click', e => {
   state.tab = b.dataset.tab;
   store.set('wish.tab', state.tab);
   render();
-  if (state.tab === PROFILE) refreshProfile().catch(err => showToast(profileError(err)));
 });
 
 $('grid').addEventListener('click', e => {
@@ -864,6 +920,18 @@ $('logoutBtn').addEventListener('click', async () => {
   store.set('wish.tab', '');
   state.tab = '';
   showAuth();
+});
+
+$('profileBtn').addEventListener('click', () => {
+  openProfile();
+  refreshProfile().catch(err => showToast(profileError(err)));
+});
+
+$('forgotProfile').addEventListener('click', e => sendRecovery(e.target, 'passMsg', async () => (await refreshProfile()).email));
+
+$('forgotAuth').addEventListener('click', e => {
+  if (!$('aEmail').reportValidity()) return;
+  sendRecovery(e.target, 'authMsg', () => $('aEmail').value.trim());
 });
 
 $('emailForm').addEventListener('submit', e => {
@@ -978,10 +1046,13 @@ async function start() {
       $('summary').textContent = 'Defina SUPABASE_URL e SUPABASE_ANON_KEY no servidor.';
       return;
     }
+    const badLink = linkError();
     sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    sb.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') startRecovery(); });
     const { data } = await sb.auth.getSession();
     if (data.session) await afterLogin();
-    else showAuth();
+    else showAuth(badLink);
+    if (data.session && badLink) showToast(badLink);
   } catch (e) {
     clearScreen('Não consegui falar com o servidor');
     $('summary').textContent = e.message;
