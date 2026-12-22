@@ -8,6 +8,7 @@ Roda na Vercel (página + API) com Supabase (login e banco Postgres).
 
 - Login com e-mail e senha (Supabase Auth). Só os e-mails em `ALLOWED_EMAILS` acessam.
 - **Minha lista**: cola o link, clica em **Buscar dados** (tenta puxar nome, foto e preço da loja), ajusta e adiciona.
+- **Botão "Quero este"**: para lojas que bloqueiam a leitura (Zara, OLX), arraste o botão do formulário para a barra de favoritos e clique nele na página do produto. A lista abre preenchida para conferir.
 - **Lista do outro**: **Vou dar este** reserva o presente. O dono da lista não recebe essa informação da API.
 - **Ganhei!** move o item pra aba **Já ganhos**.
 - A página atualiza sozinha a cada 15 segundos e quando você volta pra aba.

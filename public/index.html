@@ -64,6 +64,11 @@ textarea.field{height:auto;min-height:70px;padding:10px 14px;resize:vertical}
 .btn.dark{background:var(--wine);color:#fff}
 .btn[disabled]{opacity:.55;cursor:default}
 .hint{font-size:14px;color:var(--soft);margin:0}
+.capture{border-top:1px solid var(--line);padding-top:12px}
+.capture summary{cursor:pointer;font-weight:600;min-height:32px}
+.capture ol{margin:10px 0;padding-left:22px;display:grid;gap:8px}
+.capture a{display:inline-flex;align-items:center;text-decoration:none;cursor:grab;height:44px}
+@media(hover:none){.capture{display:none}}
 .preview{display:flex;gap:12px;align-items:center}
 .preview{flex-wrap:wrap}
 .preview img,.thumb{width:64px;height:64px;object-fit:cover;border-radius:12px;background:var(--card);border:1px solid var(--line);flex:none}
@@ -200,6 +205,15 @@ dialog h2{font-size:28px}
         <button class="btn" type="submit">Adicionar à minha lista</button>
       </div>
     </div>
+    <details class="capture">
+      <summary>A loja não deixa buscar os dados? Use o botão de favoritos</summary>
+      <ol>
+        <li>Mostre a barra de favoritos do navegador com Ctrl+Shift+B.</li>
+        <li>Arraste este botão até a barra: <a class="btn dark" id="captureLink" href="#">Quero este</a></li>
+        <li>Na página do produto, clique em "Quero este" na barra. A lista abre já preenchida, e você confere antes de adicionar.</li>
+      </ol>
+      <p class="hint" id="captureHint" role="status"></p>
+    </details>
   </form>
 
   <div class="grid" id="grid"></div>
@@ -269,6 +283,7 @@ dialog h2{font-size:28px}
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+import { bookmarkletHref, readCapturedProduct } from './captura.js';
 
 const RECEIVED = '__received';
 const PRIO = {3: 'Quero muito', 2: 'Seria legal', 1: 'Se sobrar'};
@@ -295,6 +310,7 @@ const state = {
   query: '',
   sort: store.get('wish.sort') || 'prio',
   editing: null,
+  captured: readCapturedProduct(location.hash),
   undo: null,
   signup: false
 };
@@ -330,6 +346,7 @@ async function load() {
     state.people = people;
     state.items = items;
     render();
+    applyCaptured();
   } catch (e) {
     if (e.status !== 401) showToast(e.message);
   }
@@ -587,6 +604,24 @@ async function sendFile(file, hintId) {
   }
 }
 
+function applyCaptured() {
+  const product = state.captured;
+  if (!product) return;
+  state.captured = null;
+  history.replaceState(null, '', location.pathname);
+  state.tab = state.me.id;
+  render();
+  resetAdd();
+  $('fUrl').value = product.url;
+  $('fTitle').value = product.title;
+  $('fPrice').value = product.price == null ? '' : String(product.price).replace('.', ',');
+  if (product.image) setAddImage(product.image);
+  $('addHint').textContent = product.price == null
+    ? 'Peguei da loja, mas não achei o preço. Digite na mão.'
+    : 'Peguei da loja. Confira e clique em Adicionar.';
+  $('addForm').scrollIntoView({block: 'start'});
+}
+
 function resetAdd() {
   $('addForm').reset();
   setAddImage('');
@@ -650,6 +685,11 @@ $('grid').addEventListener('error', e => {
 $('search').addEventListener('input', e => { state.query = e.target.value; render(); });
 $('sort').addEventListener('change', e => { state.sort = e.target.value; store.set('wish.sort', state.sort); render(); });
 $('fetchBtn').addEventListener('click', fillFromLink);
+$('captureLink').href = bookmarkletHref(location.origin);
+$('captureLink').addEventListener('click', e => {
+  e.preventDefault();
+  $('captureHint').textContent = 'Este botão funciona na barra de favoritos: arraste ele até lá.';
+});
 $('clearBtn').addEventListener('click', () => { resetAdd(); $('fUrl').focus(); });
 const photoTargets = {
   add: {hint: 'pText', apply: url => setAddImage(url)},
