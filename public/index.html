@@ -96,6 +96,11 @@ textarea.field{height:auto;min-height:70px;padding:10px 14px;resize:vertical}
 .acts .del{color:var(--accent)}
 .taken{font-size:14px;font-weight:600;color:var(--soft)}
 
+.profile{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.profile .add{margin:0}
+.profile .btn{justify-self:start}
+.profile .hint{overflow-wrap:anywhere}
+
 .empty{border:2px dashed var(--line);border-radius:20px;padding:40px 20px;text-align:center;color:var(--soft)}
 .empty h3{color:var(--ink);font-size:24px;margin-bottom:6px}
 
@@ -148,7 +153,7 @@ dialog h2{font-size:28px}
       <h2 id="listTitle">Carregando…</h2>
       <div class="sum" id="summary"></div>
     </div>
-    <div class="tools">
+    <div class="tools" id="listTools">
       <input id="search" type="search" placeholder="Buscar na lista" aria-label="Buscar na lista">
       <select id="sort" aria-label="Ordenar">
         <option value="prio">Mais desejados</option>
@@ -203,6 +208,36 @@ dialog h2{font-size:28px}
   </form>
 
   <div class="grid" id="grid"></div>
+
+  <section class="profile" id="profile" aria-labelledby="listTitle" hidden>
+    <form class="add" id="emailForm">
+      <h3>Mudar e-mail</h3>
+      <p class="hint">E-mail atual: <b id="currentEmail"></b></p>
+      <p class="hint" id="pendingEmail" hidden></p>
+      <label>Novo e-mail
+        <input class="field" id="newEmail" type="email" autocomplete="email" required>
+      </label>
+      <label>Senha atual
+        <input class="field" id="emailPass" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="hint" id="emailMsg" role="status"></p>
+      <button class="btn" type="submit">Mudar e-mail</button>
+    </form>
+    <form class="add" id="passForm">
+      <h3>Mudar senha</h3>
+      <label>Senha atual
+        <input class="field" id="oldPass" type="password" autocomplete="current-password" required>
+      </label>
+      <label>Nova senha
+        <input class="field" id="newPass" type="password" autocomplete="new-password" minlength="6" required>
+      </label>
+      <label>Repita a nova senha
+        <input class="field" id="newPass2" type="password" autocomplete="new-password" minlength="6" required>
+      </label>
+      <p class="hint" id="passMsg" role="status"></p>
+      <button class="btn" type="submit">Mudar senha</button>
+    </form>
+  </section>
 </main>
 
 <dialog id="authDlg">
@@ -271,6 +306,7 @@ dialog h2{font-size:28px}
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
 const RECEIVED = '__received';
+const PROFILE = '__profile';
 const PRIO = {3: 'Quero muito', 2: 'Seria legal', 1: 'Se sobrar'};
 const REFRESH_MS = 15000;
 const PHOTO_MAX_SIDE = 1000;
@@ -338,7 +374,7 @@ async function load() {
 function tabsList() {
   if (!state.me) return [RECEIVED];
   const others = state.people.filter(p => p.id !== state.me.id).map(p => p.id);
-  return [state.me.id, ...others, RECEIVED];
+  return [state.me.id, ...others, RECEIVED, PROFILE];
 }
 
 function currentTab() {
@@ -349,6 +385,7 @@ function currentTab() {
 
 function tabLabel(t) {
   if (t === RECEIVED) return 'Já ganhos';
+  if (t === PROFILE) return 'Perfil';
   return t === state.me?.id ? 'Minha lista' : `Lista de ${nameOf(t)}`;
 }
 
@@ -373,7 +410,7 @@ function renderTabs(tab) {
     const n = t === RECEIVED
       ? state.items.filter(i => i.received).length
       : state.items.filter(i => i.owner === t && !i.received).length;
-    return `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === tab}">${esc(tabLabel(t))}<span class="n">${n}</span></button>`;
+    return `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === tab}">${esc(tabLabel(t))}${t === PROFILE ? '' : `<span class="n">${n}</span>`}</button>`;
   }).join('');
 }
 
@@ -418,6 +455,14 @@ function render() {
   $('addForm').hidden = !mineTab;
   $('listTitle').textContent = tabLabel(tab);
   $('sort').value = state.sort;
+  const profileTab = tab === PROFILE;
+  $('profile').hidden = !profileTab;
+  $('listTools').hidden = profileTab;
+  $('grid').hidden = profileTab;
+  if (profileTab) {
+    $('summary').textContent = '';
+    return;
+  }
 
   const list = visibleItems(tab);
   const total = list.reduce((s, i) => s + (i.price || 0), 0);
@@ -440,7 +485,89 @@ function render() {
   $('grid').innerHTML = list.map(i => card(i, tab)).join('');
 }
 
+function showEmails(user) {
+  $('currentEmail').textContent = user.email;
+  $('pendingEmail').hidden = !user.new_email;
+  $('pendingEmail').textContent = user.new_email ? `Esperando confirmação de ${user.new_email}.` : '';
+}
+
+async function refreshProfile() {
+  const { data, error } = await sb.auth.getUser();
+  if (error) throw error;
+  showEmails(data.user);
+  return data.user;
+}
+
+async function confirmPassword(password) {
+  const { email } = await refreshProfile();
+  const { error } = await sb.auth.signInWithPassword({email, password});
+  if (error) throw error;
+  return email;
+}
+
+function profileError(err) {
+  const messages = {
+    invalid_credentials: 'Senha atual errada.',
+    email_exists: 'Esse e-mail já está em uso.',
+    email_address_invalid: 'Esse e-mail não é válido.',
+    email_address_not_authorized: 'O Supabase não pode enviar e-mail pra esse endereço. Configure um SMTP próprio no projeto.',
+    over_email_send_rate_limit: 'Muitos e-mails enviados. Espere um pouco e tente de novo.',
+    over_request_rate_limit: 'Muitas tentativas. Espere um pouco e tente de novo.',
+    same_password: 'A nova senha precisa ser diferente da atual.',
+    weak_password: 'Essa senha é fraca. Use uma mais longa, com letras e números.'
+  };
+  return messages[err.code] || err.message || 'Não deu certo. Tente de novo.';
+}
+
+async function submitProfile(form, msgId, change) {
+  const btn = form.querySelector('[type=submit]');
+  btn.disabled = true;
+  $(msgId).textContent = 'Salvando…';
+  try {
+    const msg = await change();
+    form.reset();
+    $(msgId).textContent = msg;
+  } catch (err) {
+    $(msgId).textContent = profileError(err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function changeEmail() {
+  const email = $('newEmail').value.trim().toLowerCase();
+  const current = await confirmPassword($('emailPass').value);
+  if (email === current.toLowerCase()) throw new Error('Esse já é o seu e-mail.');
+  await api('me/keep-access', {method: 'POST'});
+  const { data, error } = await sb.auth.updateUser({email}, {emailRedirectTo: location.origin});
+  if (error) throw error;
+  showEmails(data.user);
+  return data.user.new_email
+    ? 'Quase lá: abra os links de confirmação enviados pro e-mail novo e pro atual. Até lá, entre com o atual.'
+    : 'E-mail alterado.';
+}
+
+async function changePassword() {
+  const password = $('newPass').value;
+  if (password !== $('newPass2').value) throw new Error('As senhas novas não são iguais.');
+  await confirmPassword($('oldPass').value);
+  const { error } = await sb.auth.updateUser({password});
+  if (error) throw error;
+  return 'Senha alterada.';
+}
+
+function resetProfile() {
+  $('emailForm').reset();
+  $('passForm').reset();
+  $('emailMsg').textContent = '';
+  $('passMsg').textContent = '';
+  $('currentEmail').textContent = '';
+  $('pendingEmail').hidden = true;
+}
+
 function clearScreen(title) {
+  $('profile').hidden = true;
+  resetProfile();
   $('meBox').hidden = true;
   $('addForm').hidden = true;
   $('tabs').innerHTML = '';
@@ -486,6 +613,7 @@ async function afterLogin() {
     if ($('authDlg').open) $('authDlg').close();
     if (!state.tab) state.tab = state.me.id;
     await load();
+    if (state.tab === PROFILE) await refreshProfile();
   } catch (e) {
     if (e.status === 403) {
       await sb.auth.signOut();
@@ -631,6 +759,7 @@ $('tabs').addEventListener('click', e => {
   state.tab = b.dataset.tab;
   store.set('wish.tab', state.tab);
   render();
+  if (state.tab === PROFILE) refreshProfile().catch(err => showToast(profileError(err)));
 });
 
 $('grid').addEventListener('click', e => {
@@ -695,6 +824,16 @@ $('logoutBtn').addEventListener('click', async () => {
   store.set('wish.tab', '');
   state.tab = '';
   showAuth();
+});
+
+$('emailForm').addEventListener('submit', e => {
+  e.preventDefault();
+  submitProfile(e.target, 'emailMsg', changeEmail);
+});
+
+$('passForm').addEventListener('submit', e => {
+  e.preventDefault();
+  submitProfile(e.target, 'passMsg', changePassword);
 });
 
 $('authToggle').addEventListener('click', () => { setAuthMode(!state.signup); $('authMsg').textContent = ''; });
